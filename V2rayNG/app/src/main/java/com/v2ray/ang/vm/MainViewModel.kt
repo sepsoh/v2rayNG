@@ -191,6 +191,10 @@ class MainViewModel(
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
+    private val _selectedServer = MutableStateFlow<ServerRowUiModel?>(null)
+    internal val selectedServer: StateFlow<ServerRowUiModel?> = _selectedServer.asStateFlow()
+    private var selectedServerJob: Job? = null
+
     // ---------- Keyword filtering ----------
     private var filterJob: Job? = null
 
@@ -325,6 +329,14 @@ class MainViewModel(
                 servers = applyTestDelayResults(current.servers, updates),
                 rows = applyTestDelayResultsToRows(current.rows, updates),
             )
+        }
+        val selectedGuid = uiState.value.selectedGuid
+        val selectedDelay = if (selectedGuid != null) updates[selectedGuid] else null
+        if (selectedDelay != null) {
+            _selectedServer.update { current ->
+                if (current?.guid == selectedGuid) current.copy(testDelayMillis = selectedDelay)
+                else current
+            }
         }
     }
 
@@ -577,13 +589,15 @@ class MainViewModel(
                 groupServerFlows.keys.removeAll { it !in validIds }
                 groupLoadMutexes.keys.removeAll { it !in validIds }
 
+                val resolvedSelectedGuid = getSelectServer()
                 _uiState.update {
                     it.copy(
                         groups = groups,
                         selectedGroupId = selectedGroup,
-                        selectedGuid = getSelectServer(),
+                        selectedGuid = resolvedSelectedGuid,
                     )
                 }
+                refreshSelectedServer(resolvedSelectedGuid)
                 groups.forEach { mutableServerGroupState(it.id) }
 
                 if (groups.isEmpty()) {
@@ -876,10 +890,41 @@ class MainViewModel(
     fun updateSelectedGuid(guid: String) {
         setSelectServer(guid)
         _uiState.update { it.copy(selectedGuid = guid) }
+        refreshSelectedServer(guid)
     }
 
     fun refreshSelectedGuid() {
-        _uiState.update { it.copy(selectedGuid = getSelectServer()) }
+        val guid = getSelectServer()
+        _uiState.update { it.copy(selectedGuid = guid) }
+        refreshSelectedServer(guid)
+    }
+
+    private fun refreshSelectedServer(guid: String?) {
+        selectedServerJob?.cancel()
+        if (guid.isNullOrEmpty()) {
+            _selectedServer.value = null
+            return
+        }
+        selectedServerJob = viewModelScope.launch(ioDispatcher) {
+            val profile = decodeServerConfig(guid)
+            if (profile == null) {
+                _selectedServer.value = null
+                return@launch
+            }
+            val affiliation = decodeAffiliationInfo(guid)
+            val subRemarks = profile.subscriptionId
+                .takeIf { it.isNotEmpty() }
+                ?.let { decodeSubscription(it)?.remarks }
+                .orEmpty()
+            _selectedServer.value = buildServerRowUiModel(
+                server = ServersCache(
+                    guid = guid,
+                    profile = profile,
+                    testDelayMillis = affiliation?.testDelayMillis ?: 0L
+                ),
+                subscriptionRemarks = subRemarks
+            )
+        }
     }
 
     fun removeServerAndRefresh(guid: String) {
@@ -957,6 +1002,16 @@ class MainViewModel(
             return
         }
         val serverGuids = servers.map { it.guid }
+        val selectedGuid = uiState.value.selectedGuid
+        if (selectedGuid != null && selectedGuid in serverGuids) {
+            _selectedServer.update { current ->
+                if (current?.guid == selectedGuid && current.testDelayMillis != 0L) {
+                    current.copy(testDelayMillis = 0L)
+                } else {
+                    current
+                }
+            }
+        }
         mutableServerGroupState(groupId).update { current ->
             current.copy(
                 servers = current.servers.map { server ->
@@ -1014,6 +1069,7 @@ class MainViewModel(
     private fun onTestsFinished(requestId: String) {
         if (testRequests.completeBulk(requestId) == null) return
         resetTestStatus()
+        refreshSelectedServer(uiState.value.selectedGuid)
         viewModelScope.launch(ioDispatcher) {
             cacheMutex.withLock { groupDataCache.clear() }
             reloadAllGroups(_uiState.value.groups.map { it.id })
@@ -1059,6 +1115,7 @@ class MainViewModel(
         setupGroupJob?.cancel()
         preloadJob?.cancel()
         selectedGroupLoadJob?.cancel()
+        selectedServerJob?.cancel()
         reloadJob?.cancel()
         filterJob?.cancel()
         cancelAllPing()

@@ -600,4 +600,9 @@
     <string name="action_more">More</string>
     <string name="action_clear">Clear</string>
     <string name="connection_connected_tv">Connected</string>
+    <string name="nav_connect">Connect</string>
+    <string name="action_disconnect">Disconnect</string>
+    <string name="action_tap_to_connect">Tap to connect</string>
+    <string name="action_tap_to_disconnect">Tap to disconnect</string>
+    <string name="label_no_config_selected">No config selected</string>
 </resources>

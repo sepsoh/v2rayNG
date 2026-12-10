@@ -603,4 +603,9 @@
     <string name="action_more">Ещё</string>
     <string name="action_clear">Очистить</string>
     <string name="connection_connected_tv">Соединено</string>
+    <string name="nav_connect">Подключение</string>
+    <string name="action_disconnect">Отключить</string>
+    <string name="action_tap_to_connect">Нажмите для подключения</string>
+    <string name="action_tap_to_disconnect">Нажмите для отключения</string>
+    <string name="label_no_config_selected">Конфигурация не выбрана</string>
 </resources>

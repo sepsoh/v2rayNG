@@ -599,4 +599,9 @@
     <string name="action_more">بیشتر</string>
     <string name="action_clear">پاک کردن</string>
     <string name="connection_connected_tv">متصل است</string>
+    <string name="nav_connect">اتصال</string>
+    <string name="action_disconnect">قطع اتصال</string>
+    <string name="action_tap_to_connect">برای اتصال ضربه بزنید</string>
+    <string name="action_tap_to_disconnect">برای قطع اتصال ضربه بزنید</string>
+    <string name="label_no_config_selected">هیچ کانفیگی انتخاب نشده است</string>
 </resources>

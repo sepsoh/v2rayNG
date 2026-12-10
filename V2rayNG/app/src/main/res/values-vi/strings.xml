@@ -597,4 +597,9 @@
     <string name="action_more">Thêm</string>
     <string name="action_clear">Xoá</string>
     <string name="connection_connected_tv">Đã kết nối</string>
+    <string name="nav_connect">Kết nối</string>
+    <string name="action_disconnect">Ngắt kết nối</string>
+    <string name="action_tap_to_connect">Chạm để kết nối</string>
+    <string name="action_tap_to_disconnect">Chạm để ngắt kết nối</string>
+    <string name="label_no_config_selected">Chưa chọn cấu hình</string>
 </resources>

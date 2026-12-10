@@ -599,4 +599,9 @@
     <string name="action_more">আরও</string>
     <string name="action_clear">সাফ করুন</string>
     <string name="connection_connected_tv">সংযুক্ত</string>
+    <string name="nav_connect">সংযোগ</string>
+    <string name="action_disconnect">সংযোগ বিচ্ছিন্ন</string>
+    <string name="action_tap_to_connect">সংযোগ করতে ট্যাপ করুন</string>
+    <string name="action_tap_to_disconnect">বিচ্ছিন্ন করতে ট্যাপ করুন</string>
+    <string name="label_no_config_selected">কোনো কনফিগ নির্বাচন করা হয়নি</string>
 </resources>

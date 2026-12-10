@@ -598,4 +598,9 @@
     <string name="action_back">Voltar</string>
     <string name="action_more">Mais</string>
     <string name="action_clear">Limpar</string>
+    <string name="nav_connect">Conectar</string>
+    <string name="action_disconnect">Desconectar</string>
+    <string name="action_tap_to_connect">Toque para conectar</string>
+    <string name="action_tap_to_disconnect">Toque para desconectar</string>
+    <string name="label_no_config_selected">Nenhuma configuração selecionada</string>
 </resources>

@@ -599,4 +599,9 @@
     <string name="action_more">قلوه</string>
     <string name="action_clear">روفتن</string>
     <string name="connection_connected_tv">منپیز هڌ</string>
+    <string name="nav_connect">اتصال</string>
+    <string name="action_disconnect">قطع اتصال</string>
+    <string name="action_tap_to_connect">سی اتصال بزنید روش</string>
+    <string name="action_tap_to_disconnect">سی قطع کردن بزنید روش</string>
+    <string name="label_no_config_selected">هیچ کانفیگی انتخاب نبیڌه</string>
 </resources>

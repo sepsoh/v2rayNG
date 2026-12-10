@@ -597,4 +597,9 @@
     <string name="action_more">更多</string>
     <string name="action_clear">清除</string>
     <string name="connection_connected_tv">已连接</string>
+    <string name="nav_connect">连接</string>
+    <string name="action_disconnect">断开</string>
+    <string name="action_tap_to_connect">点击连接</string>
+    <string name="action_tap_to_disconnect">点击断开</string>
+    <string name="label_no_config_selected">未选择配置</string>
 </resources>
