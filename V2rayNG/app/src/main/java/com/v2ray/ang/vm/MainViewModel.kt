@@ -331,11 +331,14 @@ class MainViewModel(
             )
         }
         val selectedGuid = uiState.value.selectedGuid
-        val selectedDelay = if (selectedGuid != null) updates[selectedGuid] else null
-        if (selectedDelay != null) {
+        val selectedDelay = selectedGuid?.let { updates[it] }
+        if (selectedGuid != null && selectedDelay != null) {
             _selectedServer.update { current ->
-                if (current?.guid == selectedGuid) current.copy(testDelayMillis = selectedDelay)
-                else current
+                if (current != null && current.guid == selectedGuid) {
+                    current.copy(testDelayMillis = selectedDelay)
+                } else {
+                    current
+                }
             }
         }
     }
