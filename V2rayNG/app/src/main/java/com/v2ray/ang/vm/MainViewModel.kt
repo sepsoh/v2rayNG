@@ -24,7 +24,6 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.ServerAffiliationInfo
 import com.v2ray.ang.dto.entities.ServersCache
 import com.v2ray.ang.dto.entities.SubscriptionCache
-import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.extension.delay
 import com.v2ray.ang.extension.isComplexType
 import com.v2ray.ang.extension.matchesPattern
@@ -1214,17 +1213,9 @@ class MainViewModel(
     }
 
     private fun getSubscriptions(): List<SubscriptionCache> {
-        val result = mutableListOf<SubscriptionCache>()
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_GROUP_ALL_DISPLAY)) {
-            result += SubscriptionCache(
-                guid = "",
-                subscription = SubscriptionItem().apply {
-                    remarks = getString(R.string.filter_config_all)
-                }
-            )
-        }
-        result += MmkvManager.decodeSubscriptions()
-        return result
+        val subItem = MmkvManager.decodeSubscription(AppConfig.DEFAULT_NODE_SUBSCRIPTION_ID)
+            ?: return emptyList()
+        return listOf(SubscriptionCache(AppConfig.DEFAULT_NODE_SUBSCRIPTION_ID, subItem))
     }
 
     private fun getServerGuidList(groupId: String): List<String> =
