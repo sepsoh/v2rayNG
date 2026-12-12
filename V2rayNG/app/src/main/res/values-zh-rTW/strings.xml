@@ -602,4 +602,5 @@
     <string name="action_tap_to_connect">點擊連線</string>
     <string name="action_tap_to_disconnect">點擊斷開</string>
     <string name="label_no_config_selected">未選擇設定</string>
+    <string name="status_connecting">正在連線…</string>
 </resources>

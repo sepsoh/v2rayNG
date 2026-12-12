@@ -209,6 +209,7 @@ class MainViewModel(
     private var setupGroupJob: Job? = null
     private var preloadJob: Job? = null
     private var selectedGroupLoadJob: Job? = null
+    private var connectingTimeoutJob: Job? = null
     private var reloadJob: Job? = null
     private var testResultFlushJob: Job? = null
     private val pendingTestResults = linkedMapOf<String, Long>()
@@ -242,6 +243,7 @@ class MainViewModel(
             MainServiceEvent.StateStartSuccess -> {
                 toastSuccess(R.string.toast_services_success)
                 updateRunningState(true)
+                testCurrentServerRealPing()
             }
 
             is MainServiceEvent.StateStartFailure -> {
@@ -345,6 +347,7 @@ class MainViewModel(
 
     internal fun formatStatus(status: MainStatus): String = when (status) {
         MainStatus.Disconnected -> getString(R.string.connection_not_connected)
+        MainStatus.Connecting -> getString(R.string.status_connecting)
         MainStatus.Connected -> getString(R.string.connection_connected)
         MainStatus.Testing -> getString(R.string.connection_test_testing)
         is MainStatus.TestProgress -> getString(
@@ -1102,11 +1105,38 @@ class MainViewModel(
     }
 
     // ---------- Running state ----------
+    fun onConnectingStarted() {
+        connectingTimeoutJob?.cancel()
+        _uiState.update { state ->
+            if (state.isRunning) state
+            else state.copy(isConnecting = true, status = MainStatus.Connecting)
+        }
+        connectingTimeoutJob = viewModelScope.launch {
+            delay(CONNECTING_TIMEOUT_MS)
+            onConnectCancelled()
+        }
+    }
+
+    fun onConnectCancelled() {
+        connectingTimeoutJob?.cancel()
+        connectingTimeoutJob = null
+        _uiState.update { state ->
+            if (!state.isConnecting) state
+            else state.copy(
+                isConnecting = false,
+                status = if (state.isRunning) MainStatus.Connected else MainStatus.Disconnected
+            )
+        }
+    }
+
     private fun updateRunningState(running: Boolean, clearTestingText: Boolean = true) {
+        connectingTimeoutJob?.cancel()
+        connectingTimeoutJob = null
         if (!running || clearTestingText) testRequests.invalidateCurrent()
         _uiState.update { state ->
             state.copy(
                 isRunning = running,
+                isConnecting = false,
                 isTesting = testRequests.isTesting,
                 status = if (!clearTestingText && state.isRunning == running) state.status
                 else if (running) MainStatus.Connected else MainStatus.Disconnected
@@ -1119,6 +1149,7 @@ class MainViewModel(
         preloadJob?.cancel()
         selectedGroupLoadJob?.cancel()
         selectedServerJob?.cancel()
+        connectingTimeoutJob?.cancel()
         reloadJob?.cancel()
         filterJob?.cancel()
         cancelAllPing()
@@ -1261,5 +1292,6 @@ class MainViewModel(
     private companion object {
         const val SEARCH_QUERY_KEY = "main_search_query"
         const val TEST_RESULT_FLUSH_INTERVAL_MS = 500L
+        const val CONNECTING_TIMEOUT_MS = 15_000L
     }
 }

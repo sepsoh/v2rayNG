@@ -514,4 +514,5 @@
     <string name="action_tap_to_connect">د نښلولو لپاره ټک وکړئ</string>
     <string name="action_tap_to_disconnect">د پرې کولو لپاره ټک وکړئ</string>
     <string name="label_no_config_selected">هیڅ ترتیب نه دی غوره شوی</string>
+    <string name="status_connecting">د نښلولو په حال کې…</string>
 </resources>

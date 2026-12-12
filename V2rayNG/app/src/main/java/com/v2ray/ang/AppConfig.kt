@@ -19,6 +19,11 @@ object AppConfig {
     // Default subscription ID for ungrouped servers
     const val DEFAULT_SUBSCRIPTION_ID = "__default_subscription__"
 
+    // Default node subscription seeded on initialization
+    const val DEFAULT_NODE_SUBSCRIPTION_ID = "__default_node_subscription__"
+    const val DEFAULT_NODE_SUBSCRIPTION_REMARKS = "WhiteDNS"
+    const val DEFAULT_NODE_SUBSCRIPTION_URL = "https://sub.whitedns.one/sub/base64.txt"
+
     /** Preferences mapped to MMKV storage. */
     const val PREF_SNIFFING_ENABLED = "pref_sniffing_enabled"
     const val PREF_ROUTE_ONLY_ENABLED = "pref_route_only_enabled"

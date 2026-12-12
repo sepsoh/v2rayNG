@@ -2,12 +2,14 @@ package com.v2ray.ang.ui.mobile.main.component
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,7 +36,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -53,6 +58,7 @@ import com.v2ray.ang.ui.mobile.main.MainStatus
 
 private val BUTTON_OUTER_SIZE = 224.dp
 private val BUTTON_HALO_SIZE = 192.dp
+private val BUTTON_SPINNER_SIZE = 182.dp
 private val BUTTON_CORE_SIZE = 168.dp
 private val CARD_MAX_WIDTH = 420.dp
 private val CONNECTED_BUTTON_COLOR = Color(0xFF008A5C)
@@ -65,6 +71,7 @@ internal fun MainConnectPanel(
     status: MainStatus,
     displayText: String,
     isRunning: Boolean,
+    isConnecting: Boolean,
     isTesting: Boolean,
     isDarkTheme: Boolean,
     selectedServer: ServerRowUiModel?,
@@ -73,15 +80,16 @@ internal fun MainConnectPanel(
     onOpenServers: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isBusy = isConnecting || isTesting
     val activeAccent = when {
         isRunning -> CONNECTED_BUTTON_COLOR
-        isTesting -> colorFabActive
+        isBusy -> colorFabActive
         else -> MaterialTheme.colorScheme.outlineVariant
     }
     val buttonContainerColor by animateColorAsState(
         targetValue = when {
             isRunning -> CONNECTED_BUTTON_COLOR
-            isTesting -> colorFabActive
+            isBusy -> colorFabActive
             isDarkTheme -> IDLE_DARK_BUTTON_COLOR
             else -> IDLE_LIGHT_BUTTON_COLOR
         },
@@ -91,7 +99,7 @@ internal fun MainConnectPanel(
     val buttonBorderColor by animateColorAsState(
         targetValue = when {
             isRunning -> CONNECTED_BORDER_COLOR.copy(alpha = 0.65f)
-            isTesting -> colorFabActive.copy(alpha = 0.65f)
+            isBusy -> colorFabActive.copy(alpha = 0.7f)
             else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDarkTheme) 0.5f else 0.3f)
         },
         animationSpec = tween(durationMillis = 280),
@@ -99,6 +107,7 @@ internal fun MainConnectPanel(
     )
 
     val statusBadgeText = when {
+        isConnecting -> stringResource(R.string.status_connecting)
         isTesting -> stringResource(R.string.connection_test_testing)
         isRunning -> stringResource(R.string.connection_connected_tv)
         else -> stringResource(R.string.connection_not_connected)
@@ -123,7 +132,7 @@ internal fun MainConnectPanel(
                 text = statusBadgeText,
                 dotColor = when {
                     isRunning -> colorPing
-                    isTesting -> colorFabActive
+                    isBusy -> colorFabActive
                     else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                 }
             )
@@ -134,7 +143,7 @@ internal fun MainConnectPanel(
                 modifier = Modifier.size(BUTTON_OUTER_SIZE),
                 contentAlignment = Alignment.Center
             ) {
-                if (isRunning || isTesting) {
+                if (isRunning || isBusy) {
                     val pulseTransition = rememberInfiniteTransition(label = "ConnectPulse")
                     val pulseScale by pulseTransition.animateFloat(
                         initialValue = 0.92f,
@@ -172,17 +181,64 @@ internal fun MainConnectPanel(
                         .clip(CircleShape)
                         .background(
                             activeAccent.copy(
-                                alpha = if (isRunning || isTesting) 0.16f else 0.14f
+                                alpha = if (isRunning || isBusy) 0.16f else 0.14f
                             )
                         )
                 )
 
+                val spinnerRotation = if (isBusy) {
+                    val spinTransition = rememberInfiniteTransition(label = "ConnectSpinner")
+                    val angle by spinTransition.animateFloat(
+                        initialValue = 0f,
+                        targetValue = 360f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 1050, easing = LinearEasing),
+                            repeatMode = RepeatMode.Restart
+                        ),
+                        label = "SpinnerRotation"
+                    )
+                    angle
+                } else {
+                    0f
+                }
+
+                if (isBusy) {
+                    val ringColor = if (isRunning) CONNECTED_BORDER_COLOR else Color(0xFFFFD54F)
+                    Canvas(
+                        modifier = Modifier
+                            .size(BUTTON_SPINNER_SIZE)
+                            .graphicsLayer { rotationZ = spinnerRotation }
+                    ) {
+                        val strokeWidth = 4.5.dp.toPx()
+                        drawArc(
+                            color = ringColor.copy(alpha = 0.20f),
+                            startAngle = 0f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = Stroke(width = strokeWidth)
+                        )
+                        drawArc(
+                            brush = Brush.sweepGradient(
+                                0.0f to Color.Transparent,
+                                0.55f to ringColor.copy(alpha = 0.5f),
+                                0.85f to Color.White,
+                                1.0f to ringColor,
+                            ),
+                            startAngle = 0f,
+                            sweepAngle = 240f,
+                            useCenter = false,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                        )
+                    }
+                }
+
                 Surface(
                     onClick = onToggleService,
+                    enabled = !isConnecting,
                     shape = CircleShape,
                     color = buttonContainerColor,
                     border = BorderStroke(2.dp, buttonBorderColor),
-                    shadowElevation = if (isRunning) 14.dp else 8.dp,
+                    shadowElevation = if (isRunning || isConnecting) 14.dp else 8.dp,
                     modifier = Modifier
                         .size(BUTTON_CORE_SIZE)
                         .semantics { contentDescription = buttonAccDescription }
@@ -194,16 +250,48 @@ internal fun MainConnectPanel(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_power_24dp),
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(56.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Box(
+                            modifier = Modifier.size(72.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isConnecting) {
+                                Canvas(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer { rotationZ = -spinnerRotation }
+                                ) {
+                                    val strokeWidth = 3.dp.toPx()
+                                    drawArc(
+                                        color = Color.White.copy(alpha = 0.24f),
+                                        startAngle = 0f,
+                                        sweepAngle = 360f,
+                                        useCenter = false,
+                                        style = Stroke(width = strokeWidth)
+                                    )
+                                    drawArc(
+                                        color = Color.White,
+                                        startAngle = 0f,
+                                        sweepAngle = 140f,
+                                        useCenter = false,
+                                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                                    )
+                                }
+                            }
+                            Icon(
+                                painter = painterResource(R.drawable.ic_power_24dp),
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(52.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = stringResource(
-                                if (isRunning) R.string.action_disconnect else R.string.nav_connect
+                                when {
+                                    isConnecting -> R.string.status_connecting
+                                    isRunning -> R.string.action_disconnect
+                                    else -> R.string.nav_connect
+                                }
                             ),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
@@ -217,7 +305,7 @@ internal fun MainConnectPanel(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            val showDetailPill = isRunning || isTesting || status is MainStatus.ConnectionTest
+            val showDetailPill = isRunning || isBusy || status is MainStatus.ConnectionTest
             if (showDetailPill) {
                 Surface(
                     onClick = onTestCurrentServer,

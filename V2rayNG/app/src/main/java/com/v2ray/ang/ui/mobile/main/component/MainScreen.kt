@@ -239,6 +239,7 @@ fun MainScreen(
                             status = uiState.status,
                             displayText = displayText,
                             isRunning = isRunning,
+                            isConnecting = uiState.isConnecting,
                             isTesting = uiState.isTesting,
                             isDarkTheme = isDarkTheme,
                             selectedServer = selectedServer,

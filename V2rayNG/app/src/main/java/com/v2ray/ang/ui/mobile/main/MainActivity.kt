@@ -56,6 +56,7 @@ open class MainActivity : HelperBaseComponentActivity() {
     private val requestVpnPermission =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             if (it.resultCode == RESULT_OK) startV2Ray()
+            else mainViewModel.onConnectCancelled()
         }
 
     private val profileEditorLauncher =
@@ -164,7 +165,9 @@ open class MainActivity : HelperBaseComponentActivity() {
     }
 
     private fun handleFabAction() {
-        if (mainViewModel.uiState.value.isRunning) {
+        val state = mainViewModel.uiState.value
+        if (state.isConnecting) return
+        if (state.isRunning) {
             LauncherManager.stopService(this)
         } else {
             requestServiceStart()
@@ -188,6 +191,7 @@ open class MainActivity : HelperBaseComponentActivity() {
 
     private fun startV2Ray() {
         if (mainViewModel.uiState.value.selectedGuid.isNullOrEmpty()) {
+            mainViewModel.onConnectCancelled()
             toast(R.string.title_file_chooser)
             return
         }
@@ -195,6 +199,7 @@ open class MainActivity : HelperBaseComponentActivity() {
         ) {
             checkAndRequestPermission(PermissionType.ACCESS_LOCAL_NETWORK) {}
         }
+        mainViewModel.onConnectingStarted()
         LauncherManager.startService(this)
     }
 

@@ -605,4 +605,5 @@
     <string name="action_tap_to_connect">Tap to connect</string>
     <string name="action_tap_to_disconnect">Tap to disconnect</string>
     <string name="label_no_config_selected">No config selected</string>
+    <string name="status_connecting">Connecting…</string>
 </resources>

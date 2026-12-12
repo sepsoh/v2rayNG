@@ -606,4 +606,5 @@
     <string name="action_tap_to_connect">Qoşulmaq üçün toxunun</string>
     <string name="action_tap_to_disconnect">Ayırmaq üçün toxunun</string>
     <string name="label_no_config_selected">Heç bir konfiqurasiya seçilməyib</string>
+    <string name="status_connecting">Qoşulur…</string>
 </resources>

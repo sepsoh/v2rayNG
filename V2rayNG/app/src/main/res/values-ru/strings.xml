@@ -608,4 +608,5 @@
     <string name="action_tap_to_connect">Нажмите для подключения</string>
     <string name="action_tap_to_disconnect">Нажмите для отключения</string>
     <string name="label_no_config_selected">Конфигурация не выбрана</string>
+    <string name="status_connecting">Подключение…</string>
 </resources>

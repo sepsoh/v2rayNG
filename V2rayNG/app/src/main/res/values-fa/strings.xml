@@ -604,4 +604,5 @@
     <string name="action_tap_to_connect">برای اتصال ضربه بزنید</string>
     <string name="action_tap_to_disconnect">برای قطع اتصال ضربه بزنید</string>
     <string name="label_no_config_selected">هیچ کانفیگی انتخاب نشده است</string>
+    <string name="status_connecting">در حال اتصال…</string>
 </resources>

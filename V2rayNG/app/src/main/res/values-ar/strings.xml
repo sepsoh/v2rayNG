@@ -612,4 +612,5 @@
     <string name="action_tap_to_connect">انقر للاتصال</string>
     <string name="action_tap_to_disconnect">انقر لقطع الاتصال</string>
     <string name="label_no_config_selected">لم يتم تحديد أي إعداد</string>
+    <string name="status_connecting">جارٍ الاتصال…</string>
 </resources>

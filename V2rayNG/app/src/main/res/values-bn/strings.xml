@@ -604,4 +604,5 @@
     <string name="action_tap_to_connect">সংযোগ করতে ট্যাপ করুন</string>
     <string name="action_tap_to_disconnect">বিচ্ছিন্ন করতে ট্যাপ করুন</string>
     <string name="label_no_config_selected">কোনো কনফিগ নির্বাচন করা হয়নি</string>
+    <string name="status_connecting">সংযোগ হচ্ছে…</string>
 </resources>

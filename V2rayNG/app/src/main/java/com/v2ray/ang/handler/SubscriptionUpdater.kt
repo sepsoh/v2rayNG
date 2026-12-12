@@ -12,9 +12,15 @@ import androidx.work.multiprocess.RemoteWorkManager
 import androidx.work.workDataOf
 import com.v2ray.ang.AngApplication
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.core.CoreNativeManager
+import com.v2ray.ang.dto.RealPingEvent
 import com.v2ray.ang.dto.SubscriptionUpdateMessage
 import com.v2ray.ang.helper.MessageHelper
+import com.v2ray.ang.service.RealPingWorkerService
 import com.v2ray.ang.util.LogUtil
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
 object SubscriptionUpdater {
@@ -178,12 +184,55 @@ object SubscriptionUpdater {
 
             updateLastUpdatedAndReschedule(applicationContext, subId)
 
-            MessageHelper.sendMsg2SubscriptionService(
+            val dispatchedToService = MessageHelper.sendMsg2SubscriptionService(
                 applicationContext,
                 SubscriptionUpdateMessage(AppConfig.MSG_SUB_UPDATE_START, true, listOf(subId))
             )
+            if (!dispatchedToService) {
+                LogUtil.i(
+                    AppConfig.TAG,
+                    "SubscriptionUpdater: foreground service unavailable, running sync in worker for $subId"
+                )
+                withContext(Dispatchers.IO) {
+                    CoreNativeManager.initCoreEnv(applicationContext)
+                    NodeSubscriptionSync.updateAndTestSubscription(
+                        subId = subId,
+                        forcedUpdate = true,
+                        runPingTests = { _, guids ->
+                            runWorkerPingTests(applicationContext, guids)
+                        }
+                    )
+                    MessageHelper.sendMsg2UI(applicationContext, AppConfig.MSG_SUB_UPDATE_FINISH, "")
+                }
+            }
 
             return Result.success()
+        }
+
+        private suspend fun runWorkerPingTests(context: Context, guids: List<String>) {
+            if (guids.isEmpty()) return
+            val deferred = CompletableDeferred<Unit>()
+            val worker = RealPingWorkerService(
+                context = context,
+                guids = guids,
+                onEvent = { event ->
+                    when (event) {
+                        is RealPingEvent.Progress -> Unit
+                        is RealPingEvent.Result -> {
+                            MmkvManager.encodeServerTestDelayMillis(event.guid, event.delayMillis)
+                        }
+                        is RealPingEvent.Finish -> {
+                            deferred.complete(Unit)
+                        }
+                    }
+                }
+            )
+            worker.start()
+            try {
+                deferred.await()
+            } finally {
+                worker.cancel()
+            }
         }
     }
 }

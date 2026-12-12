@@ -11,6 +11,7 @@ import java.util.UUID
 /** Locale-neutral state formatted only when it reaches the main UI. */
 sealed interface MainStatus {
     data object Disconnected : MainStatus
+    data object Connecting : MainStatus
     data object Connected : MainStatus
     data object Testing : MainStatus
     data class TestProgress(val progress: String) : MainStatus
@@ -31,7 +32,8 @@ data class MainUiState(
     val locateTarget: LocateTarget? = null,
     val confirmRemove: Boolean = false,
     val doubleColumnDisplay: Boolean = false,
-    val shareQRCodeBitmap: Bitmap? = null
+    val shareQRCodeBitmap: Bitmap? = null,
+    val isConnecting: Boolean = false,
 )
 
 /**

@@ -559,6 +559,10 @@ object AngConfigManager {
                 return SubscriptionUpdateResult(failureCount = 1)
             }
 
+            if (it.guid == AppConfig.DEFAULT_NODE_SUBSCRIPTION_ID) {
+                MmkvManager.snapshotHealthyServersFromSubscription(it.guid)
+            }
+
             val count = parseConfigViaSub(configText, it.guid, false)
             if (count > 0) {
                 it.subscription.lastUpdated = System.currentTimeMillis()

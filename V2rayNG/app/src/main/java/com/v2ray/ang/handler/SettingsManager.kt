@@ -38,6 +38,7 @@ object SettingsManager {
     fun initApp(context: Context) {
         ensureDefaultSettings()
         //ensureDefaultSubscription()
+        ensureDefaultNodeSubscription()
         initRoutingRulesets(context)
         migrateServerListToSubscriptions()
         migrateHysteria2PinSHA256()
@@ -619,5 +620,41 @@ object SettingsManager {
                 MmkvManager.encodeSubsList(subsList)
             }
         }
+    }
+
+    /**
+     * Seeds the default blockchain node subscription (`https://sub.whitedns.one/sub/base64.txt`)
+     * once on initial startup with 15-minute WorkManager auto-update enabled.
+     */
+    @Synchronized
+    private fun ensureDefaultNodeSubscription() {
+        val initKey = "default_node_subscription_v1_initialized"
+        if (MmkvManager.decodeSettingsBool(initKey, false)) {
+            return
+        }
+
+        val alreadyExists = decodeSubscription(AppConfig.DEFAULT_NODE_SUBSCRIPTION_ID) != null ||
+            MmkvManager.decodeSubscriptions().any {
+                it.subscription.url.trim().equals(AppConfig.DEFAULT_NODE_SUBSCRIPTION_URL, ignoreCase = true)
+            }
+
+        if (!alreadyExists) {
+            val defaultNodeSub = SubscriptionItem(
+                remarks = AppConfig.DEFAULT_NODE_SUBSCRIPTION_REMARKS,
+                url = AppConfig.DEFAULT_NODE_SUBSCRIPTION_URL,
+                enabled = true,
+                autoUpdate = true,
+                updateInterval = AppConfig.SUBSCRIPTION_MIN_INTERVAL_MINUTES,
+            )
+            encodeSubscription(AppConfig.DEFAULT_NODE_SUBSCRIPTION_ID, defaultNodeSub)
+
+            val subsList = decodeSubsList()
+            val idx = subsList.indexOf(AppConfig.DEFAULT_NODE_SUBSCRIPTION_ID)
+            if (idx > 0 && subsList.moveItem(idx, 0)) {
+                MmkvManager.encodeSubsList(subsList)
+            }
+        }
+
+        MmkvManager.encodeSettings(initKey, true)
     }
 }

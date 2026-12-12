@@ -602,4 +602,5 @@
     <string name="action_tap_to_connect">Chạm để kết nối</string>
     <string name="action_tap_to_disconnect">Chạm để ngắt kết nối</string>
     <string name="label_no_config_selected">Chưa chọn cấu hình</string>
+    <string name="status_connecting">Đang kết nối…</string>
 </resources>

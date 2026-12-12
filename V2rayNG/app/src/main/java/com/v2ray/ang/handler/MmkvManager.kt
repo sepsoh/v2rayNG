@@ -45,6 +45,7 @@ object MmkvManager {
     private const val ID_SUB = "SUB"
     private const val ID_ASSET = "ASSET"
     private const val ID_SETTING = "SETTING"
+    private const val ID_HEALTHY_CONFIGS = "HEALTHY_CONFIGS"
     private const val KEY_SELECTED_SERVER = "SELECTED_SERVER"
     private const val KEY_ANG_CONFIGS = "ANG_CONFIGS"
     private const val KEY_SUB_SERVER_PREFIX = "SUB_SERVERS_"
@@ -76,6 +77,7 @@ object MmkvManager {
     private val subStorage by lazy { MMKV.mmkvWithID(ID_SUB, MMKV.MULTI_PROCESS_MODE) }
     private val assetStorage by lazy { MMKV.mmkvWithID(ID_ASSET, MMKV.MULTI_PROCESS_MODE) }
     private val settingsStorage by lazy { MMKV.mmkvWithID(ID_SETTING, MMKV.MULTI_PROCESS_MODE) }
+    private val healthyConfigStorage by lazy { MMKV.mmkvWithID(ID_HEALTHY_CONFIGS, MMKV.MULTI_PROCESS_MODE) }
 
     private inline fun <T> withProfileIndexLock(block: () -> T): T {
         return synchronized(mainStorage) {
@@ -524,6 +526,7 @@ object MmkvManager {
         profileFullStorage.clearAll()
         serverAffStorage.clearAll()
         serverRawStorage.clearAll()
+        healthyConfigStorage.clearAll()
 
         decodeSubscriptions().forEach { sub ->
             encodeServerList(mutableListOf(), sub.guid)
@@ -677,6 +680,7 @@ object MmkvManager {
      */
     fun removeSubscription(subid: String) {
         subStorage.remove(subid)
+        healthyConfigStorage.remove(subid)
         val subsList = decodeSubsList()
         subsList.remove(subid)
         encodeSubsList(subsList)
@@ -1058,6 +1062,144 @@ object MmkvManager {
                 }
         }
         return state
+    }
+
+    //endregion
+
+    //region HealthyConfigPool
+
+    /**
+     * Persists all currently healthy servers (`testDelayMillis > 0`) from [subId] into the
+     * dedicated healthy-configs database so subsequent subscription refreshes do not lose them.
+     */
+    internal fun snapshotHealthyServersFromSubscription(subId: String): Int {
+        val targetSubId = getSubscriptionId(subId)
+        val serverGuids = decodeServerList(targetSubId)
+        if (serverGuids.isEmpty()) return 0
+
+        val now = System.currentTimeMillis()
+        val candidates = serverGuids.mapNotNull { guid ->
+            val aff = decodeServerAffiliationInfo(guid) ?: return@mapNotNull null
+            if (aff.testDelayMillis <= 0L) return@mapNotNull null
+            val profile = decodeServerConfig(guid) ?: return@mapNotNull null
+            val rawConfig = decodeServerRaw(guid)
+            HealthyProfileRecord(
+                identityKey = HealthyConfigMerger.computeIdentityKey(profile, rawConfig),
+                subscriptionId = targetSubId,
+                profile = profile.copy(subscriptionId = targetSubId),
+                rawConfig = rawConfig,
+                testDelayMillis = aff.testDelayMillis,
+                updatedAt = now,
+            )
+        }
+        if (candidates.isEmpty()) return 0
+
+        return synchronized(healthyConfigStorage) {
+            healthyConfigStorage.lock()
+            try {
+                val existing = decodeHealthyServersInternal(targetSubId)
+                val merged = HealthyConfigMerger.mergeHealthyRecords(existing, candidates)
+                healthyConfigStorage.encode(targetSubId, JsonUtil.toJson(merged))
+                merged.size
+            } finally {
+                healthyConfigStorage.unlock()
+            }
+        }
+    }
+
+    internal fun decodeHealthyServers(subId: String): List<HealthyProfileRecord> {
+        val targetSubId = getSubscriptionId(subId)
+        return synchronized(healthyConfigStorage) {
+            healthyConfigStorage.lock()
+            try {
+                decodeHealthyServersInternal(targetSubId)
+            } finally {
+                healthyConfigStorage.unlock()
+            }
+        }
+    }
+
+    private fun decodeHealthyServersInternal(subId: String): List<HealthyProfileRecord> {
+        val json = healthyConfigStorage.decodeString(subId)
+        if (json.isNullOrBlank()) return emptyList()
+        return JsonUtil.fromJsonSafe(json, Array<HealthyProfileRecord>::class.java)
+            ?.toList()
+            .orEmpty()
+    }
+
+    /**
+     * Restores previously saved healthy servers from the healthy-configs database back into
+     * [subId] when they are missing from the active subscription list.
+     */
+    internal fun restoreHealthyServersToSubscription(subId: String): Int {
+        val targetSubId = getSubscriptionId(subId)
+        val savedRecords = decodeHealthyServers(targetSubId)
+        if (savedRecords.isEmpty()) return 0
+
+        val currentGuids = decodeServerList(targetSubId)
+        val currentProfiles = currentGuids.mapNotNull { guid ->
+            val profile = decodeServerConfig(guid) ?: return@mapNotNull null
+            profile to decodeServerRaw(guid)
+        }
+
+        val missing = HealthyConfigMerger.findMissingHealthyRecords(savedRecords, currentProfiles)
+        if (missing.isEmpty()) return 0
+
+        val profilesToSave = linkedMapOf<String, ProfileItem>()
+        val rawConfigs = mutableMapOf<String, String>()
+        val delays = mutableMapOf<String, Long>()
+        missing.forEach { record ->
+            val guid = Utils.getUuid()
+            profilesToSave[guid] = record.profile.copy(subscriptionId = targetSubId)
+            record.rawConfig?.let { raw -> rawConfigs[guid] = raw }
+            delays[guid] = record.testDelayMillis
+        }
+
+        saveServerProfiles(
+            profiles = profilesToSave,
+            rawConfigs = rawConfigs,
+            subscriptionId = targetSubId,
+            append = true,
+        )
+        delays.forEach { (guid, delayMillis) ->
+            encodeServerTestDelayMillis(guid, delayMillis)
+        }
+        return missing.size
+    }
+
+    /**
+     * Removes servers from [subId] whose measured delay is missing or failed (`<= 0`).
+     */
+    internal fun removeInvalidOrUntestedServers(subId: String): Int {
+        val targetSubId = getSubscriptionId(subId)
+        val serverList = decodeServerList(targetSubId)
+        val toRemove = serverList.filter { guid ->
+            val aff = decodeServerAffiliationInfo(guid)
+            aff == null || aff.testDelayMillis <= 0L
+        }
+        if (toRemove.isNotEmpty()) {
+            removeServers(toRemove, targetSubId)
+        }
+        return toRemove.size
+    }
+
+    /**
+     * Saves newly verified healthy configs from [subId], drops failed/untested ones from the
+     * active list, restores previously persisted healthy configs, sorts by ping, and ensures a
+     * valid server is selected.
+     */
+    internal fun saveHealthyServersFromSubscriptionOrRestore(subId: String): Int {
+        val targetSubId = getSubscriptionId(subId)
+        snapshotHealthyServersFromSubscription(targetSubId)
+        removeInvalidOrUntestedServers(targetSubId)
+        restoreHealthyServersToSubscription(targetSubId)
+        AngConfigManager.sortByTestResultsForSub(targetSubId)
+
+        val currentSelected = getSelectServer()
+        if (currentSelected.isNullOrBlank() || decodeServerConfig(currentSelected) == null) {
+            decodeServerList(targetSubId).firstOrNull()?.let { setSelectServer(it) }
+        }
+        return decodeHealthyServers(targetSubId).size
     }
 
     //endregion

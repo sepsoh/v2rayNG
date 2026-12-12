@@ -8,6 +8,7 @@ import com.v2ray.ang.dto.SubscriptionUpdateResult
 import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.NodeSubscriptionSync
 import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.util.LogUtil
@@ -31,7 +32,7 @@ class SubscriptionUpdateViewModel(application: Application) : BaseViewModel(appl
             onLoadingStateChanged?.invoke(true)
             try {
                 val result = withContext(Dispatchers.IO) {
-                    if (subId != null) {
+                    val updateResult = if (subId != null) {
                         val subCache = MmkvManager.decodeSubscriptions().find { it.guid == subId }
                         if (subCache != null) {
                             AngConfigManager.updateConfigViaSub(subCache)
@@ -41,6 +42,12 @@ class SubscriptionUpdateViewModel(application: Application) : BaseViewModel(appl
                     } else {
                         AngConfigManager.updateConfigViaSubAll()
                     }
+                    if (subId == null || subId == AppConfig.DEFAULT_NODE_SUBSCRIPTION_ID) {
+                        if (MmkvManager.decodeSubscription(AppConfig.DEFAULT_NODE_SUBSCRIPTION_ID) != null) {
+                            NodeSubscriptionSync.restoreAndSortNodePool(AppConfig.DEFAULT_NODE_SUBSCRIPTION_ID)
+                        }
+                    }
+                    updateResult
                 }
 
                 when {

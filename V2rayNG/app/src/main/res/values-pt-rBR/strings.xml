@@ -603,4 +603,5 @@
     <string name="action_tap_to_connect">Toque para conectar</string>
     <string name="action_tap_to_disconnect">Toque para desconectar</string>
     <string name="label_no_config_selected">Nenhuma configuração selecionada</string>
+    <string name="status_connecting">Conectando…</string>
 </resources>
