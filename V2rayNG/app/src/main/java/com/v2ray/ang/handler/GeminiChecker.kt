@@ -2,6 +2,7 @@ package com.v2ray.ang.handler
 
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
@@ -63,8 +64,13 @@ internal object GeminiChecker {
         listen: String = AppConfig.LOOPBACK,
         port: Int,
     ): String? {
-        if (port !in 1..65535) return null
-        val root = JsonUtil.parseString(configJson) ?: return null
+        if (port !in 1..65535 || configJson.isBlank()) return null
+        val root = try {
+            val element = JsonParser.parseString(configJson)
+            if (element.isJsonObject) element.asJsonObject else null
+        } catch (_: Exception) {
+            null
+        } ?: return null
         val inbound = JsonObject().apply {
             addProperty("tag", GEMINI_INBOUND_TAG)
             addProperty("listen", listen)
