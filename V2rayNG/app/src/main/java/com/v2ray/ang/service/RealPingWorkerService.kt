@@ -32,7 +32,7 @@ import java.util.concurrent.atomic.AtomicInteger
 internal object RealPingExecutionLimiter {
     private val customConfigMutex = Mutex()
 
-    suspend fun <T> run(configType: EConfigType, block: () -> T): T {
+    suspend fun <T> run(configType: EConfigType, block: suspend () -> T): T {
         // Custom profiles bypass speed-test trimming and start complete Xray configs.
         // Parallel teardown can abort the native probe process, so serialize their
         // JNI measurements globally across batches.
