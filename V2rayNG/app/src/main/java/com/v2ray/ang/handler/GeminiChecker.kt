@@ -32,6 +32,8 @@ internal object GeminiChecker {
     private const val USER_AGENT =
         "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
+    private val baseClient by lazy { OkHttpClient() }
+
     /**
      * Returns true only for HTTP 200 responses that did not land on Google's `/sorry` block page.
      * Any other status (400, 403, 429, 204, 3xx, 5xx, etc.) returns false.
@@ -101,7 +103,7 @@ internal object GeminiChecker {
         url: String = AppConfig.GEMINI_TEST_URL,
         timeoutMs: Long = DEFAULT_TIMEOUT_MS,
     ): Boolean {
-        val client = OkHttpClient.Builder()
+        val client = baseClient.newBuilder()
             .proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress(AppConfig.LOOPBACK, httpPort)))
             .connectTimeout(timeoutMs, TimeUnit.MILLISECONDS)
             .readTimeout(timeoutMs, TimeUnit.MILLISECONDS)

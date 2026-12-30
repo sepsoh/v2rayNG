@@ -20,6 +20,7 @@ import com.v2ray.ang.dto.GeminiTestResult
 import com.v2ray.ang.dto.GroupMapItem
 import com.v2ray.ang.dto.LocateTarget
 import com.v2ray.ang.dto.RealPingResult
+import com.v2ray.ang.dto.SubscriptionUpdateMessage
 import com.v2ray.ang.dto.TestServiceMessage
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.ServerAffiliationInfo
@@ -242,6 +243,7 @@ class MainViewModel(
     private var connectingTimeoutJob: Job? = null
     private var reloadJob: Job? = null
     private var subscriptionRefreshJob: Job? = null
+    private var subscriptionRefreshTimeoutJob: Job? = null
     private var initialSubscriptionFetchAttempted = false
     private var testResultFlushJob: Job? = null
     private val pendingTestResults = linkedMapOf<String, Long>()
@@ -333,7 +335,12 @@ class MainViewModel(
             }
 
             MainServiceEvent.SubUpdateFinish -> {
+                subscriptionRefreshTimeoutJob?.cancel()
+                subscriptionRefreshTimeoutJob = null
+                _uiState.update { it.copy(isUpdatingSubscription = false) }
+                setLoading(false)
                 setupGroupTab(forceRefresh = true)
+                refreshSelectedGuid()
             }
         }
     }
@@ -780,14 +787,35 @@ class MainViewModel(
     }
 
     fun refreshNodeSubscription(subId: String, isInitialFetch: Boolean = false) {
-        if (subscriptionRefreshJob?.isActive == true) return
+        if (uiState.value.isUpdatingSubscription || subscriptionRefreshJob?.isActive == true) return
         _uiState.update { it.copy(isUpdatingSubscription = true) }
         setLoading(true)
         subscriptionRefreshJob = viewModelScope.launch {
+            var waitingForServiceCallback = false
             try {
+                val subItem = withContext(ioDispatcher) { decodeSubscription(subId) }
+                if (subItem == null || !subItem.enabled || subItem.url.isBlank()) {
+                    if (!isInitialFetch) toast(R.string.title_update_subscription_no_subscription)
+                    return@launch
+                }
+
+                val dispatched = MessageHelper.sendMsg2SubscriptionService(
+                    app,
+                    SubscriptionUpdateMessage(AppConfig.MSG_SUB_UPDATE_START, true, listOf(subId))
+                )
+                if (dispatched) {
+                    waitingForServiceCallback = true
+                    subscriptionRefreshTimeoutJob?.cancel()
+                    subscriptionRefreshTimeoutJob = viewModelScope.launch {
+                        delay(SUBSCRIPTION_SYNC_TIMEOUT_MS)
+                        _uiState.update { it.copy(isUpdatingSubscription = false) }
+                        setLoading(false)
+                        subscriptionRefreshTimeoutJob = null
+                    }
+                    return@launch
+                }
+
                 val result = withContext(ioDispatcher) {
-                    val subItem = decodeSubscription(subId) ?: return@withContext null
-                    if (!subItem.enabled || subItem.url.isBlank()) return@withContext null
                     val updateResult = AngConfigManager.updateConfigViaSub(SubscriptionCache(subId, subItem))
                     if (subId == AppConfig.DEFAULT_NODE_SUBSCRIPTION_ID) {
                         NodeSubscriptionSync.restoreAndSortNodePool(subId)
@@ -797,26 +825,26 @@ class MainViewModel(
                 cacheMutex.withLock { groupDataCache.clear() }
                 setupGroupTab(forceRefresh = true).join()
                 refreshSelectedGuid()
-                when {
-                    result == null -> if (!isInitialFetch) toast(R.string.title_update_subscription_no_subscription)
-                    result.successCount > 0 && result.failureCount + result.skipCount == 0 ->
-                        toast(
-                            getQuantityString(
-                                R.plurals.title_update_config_count,
-                                result.configCount,
-                                result.configCount,
+                if (!isInitialFetch) {
+                    when {
+                        result.successCount > 0 && result.failureCount + result.skipCount == 0 ->
+                            toast(
+                                getQuantityString(
+                                    R.plurals.title_update_config_count,
+                                    result.configCount,
+                                    result.configCount,
+                                )
                             )
-                        )
-                    else -> if (!isInitialFetch) {
-                        toast(
-                            getString(
-                                R.string.title_update_subscription_result,
-                                result.configCount,
-                                result.successCount,
-                                result.failureCount,
-                                result.skipCount,
+                        else ->
+                            toast(
+                                getString(
+                                    R.string.title_update_subscription_result,
+                                    result.configCount,
+                                    result.successCount,
+                                    result.failureCount,
+                                    result.skipCount,
+                                )
                             )
-                        )
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -825,8 +853,10 @@ class MainViewModel(
                 LogUtil.e(AppConfig.TAG, "Subscription refresh failed for $subId", e)
                 toastError(R.string.toast_failure)
             } finally {
-                _uiState.update { it.copy(isUpdatingSubscription = false) }
-                setLoading(false)
+                if (!waitingForServiceCallback) {
+                    _uiState.update { it.copy(isUpdatingSubscription = false) }
+                    setLoading(false)
+                }
                 subscriptionRefreshJob = null
             }
         }
@@ -1361,6 +1391,7 @@ class MainViewModel(
         connectingTimeoutJob?.cancel()
         reloadJob?.cancel()
         subscriptionRefreshJob?.cancel()
+        subscriptionRefreshTimeoutJob?.cancel()
         filterJob?.cancel()
         cancelAllPing()
         unregisterServiceReceiver()
@@ -1498,5 +1529,6 @@ class MainViewModel(
         const val SEARCH_QUERY_KEY = "main_search_query"
         const val TEST_RESULT_FLUSH_INTERVAL_MS = 500L
         const val CONNECTING_TIMEOUT_MS = 15_000L
+        const val SUBSCRIPTION_SYNC_TIMEOUT_MS = 180_000L
     }
 }
