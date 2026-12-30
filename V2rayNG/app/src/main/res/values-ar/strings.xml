@@ -613,4 +613,11 @@
     <string name="action_tap_to_disconnect">انقر لقطع الاتصال</string>
     <string name="label_no_config_selected">لم يتم تحديد أي إعداد</string>
     <string name="status_connecting">جارٍ الاتصال…</string>
+    <string name="title_background_worker">المزامنة في الخلفية</string>
+    <string name="desc_background_worker_on">مفعّلة (تحديث كل 15 دقيقة)</string>
+    <string name="desc_background_worker_off">معطّلة</string>
+    <string name="status_loading_subscription">جارٍ جلب الإعدادات من الاشتراك…</string>
+    <string name="title_gemini_check">فحص الوصول إلى Gemini</string>
+    <string name="acc_gemini_available">Gemini متاح (HTTP 200)</string>
+    <string name="action_refresh_subscription">تحديث الاشتراك</string>
 </resources>

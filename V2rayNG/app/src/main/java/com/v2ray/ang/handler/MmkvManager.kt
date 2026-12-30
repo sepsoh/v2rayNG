@@ -517,6 +517,32 @@ object MmkvManager {
     }
 
     /**
+     * Encodes whether a server passed the Gemini HTTP 200 check without altering its delay value.
+     */
+    fun encodeServerGeminiAvailable(guid: String, available: Boolean?) {
+        if (guid.isBlank()) {
+            return
+        }
+        val aff = decodeServerAffiliationInfo(guid) ?: ServerAffiliationInfo()
+        aff.geminiAvailable = available
+        serverAffStorage.encode(guid, JsonUtil.toJson(aff))
+    }
+
+    /**
+     * Clears stored Gemini check results while preserving measured delay values.
+     */
+    fun clearAllGeminiResults(keys: List<String>?) {
+        keys?.forEach { key ->
+            decodeServerAffiliationInfo(key)?.let { aff ->
+                if (aff.geminiAvailable != null) {
+                    aff.geminiAvailable = null
+                    serverAffStorage.encode(key, JsonUtil.toJson(aff))
+                }
+            }
+        }
+    }
+
+    /**
      * Removes all server configurations.
      *
      * @return The number of server configurations removed.

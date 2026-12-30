@@ -603,4 +603,11 @@
     <string name="action_tap_to_disconnect">点击断开</string>
     <string name="label_no_config_selected">未选择配置</string>
     <string name="status_connecting">正在连接…</string>
+    <string name="title_background_worker">后台同步</string>
+    <string name="desc_background_worker_on">已开启（每 15 分钟更新）</string>
+    <string name="desc_background_worker_off">已关闭</string>
+    <string name="status_loading_subscription">正在从订阅获取配置…</string>
+    <string name="title_gemini_check">检测 Gemini 可用性</string>
+    <string name="acc_gemini_available">Gemini 可访问 (HTTP 200)</string>
+    <string name="action_refresh_subscription">刷新订阅</string>
 </resources>

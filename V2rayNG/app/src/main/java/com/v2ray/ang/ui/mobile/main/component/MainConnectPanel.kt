@@ -27,9 +27,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -75,6 +77,9 @@ internal fun MainConnectPanel(
     isTesting: Boolean,
     isDarkTheme: Boolean,
     selectedServer: ServerRowUiModel?,
+    isUpdatingSubscription: Boolean,
+    backgroundWorkerEnabled: Boolean,
+    onToggleBackgroundWorker: (Boolean) -> Unit,
     onToggleService: () -> Unit,
     onTestCurrentServer: () -> Unit,
     onOpenServers: () -> Unit,
@@ -356,7 +361,15 @@ internal fun MainConnectPanel(
             SelectedServerCard(
                 selectedServer = selectedServer,
                 isRunning = isRunning,
+                isUpdatingSubscription = isUpdatingSubscription,
                 onClick = onOpenServers
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            BackgroundWorkerToggleCard(
+                enabled = backgroundWorkerEnabled,
+                onToggle = onToggleBackgroundWorker,
             )
         }
     }
@@ -401,6 +414,7 @@ private fun StatusBadgePill(
 private fun SelectedServerCard(
     selectedServer: ServerRowUiModel?,
     isRunning: Boolean,
+    isUpdatingSubscription: Boolean,
     onClick: () -> Unit,
 ) {
     Surface(
@@ -469,6 +483,23 @@ private fun SelectedServerCard(
                             )
                         }
                     }
+                } else if (isUpdatingSubscription) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Text(
+                            text = stringResource(R.string.status_loading_subscription),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 } else {
                     Text(
                         text = stringResource(R.string.label_no_config_selected),
@@ -485,6 +516,58 @@ private fun SelectedServerCard(
                 contentDescription = stringResource(R.string.title_server),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun BackgroundWorkerToggleCard(
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    Surface(
+        onClick = { onToggle(!enabled) },
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+        ),
+        tonalElevation = 1.dp,
+        modifier = Modifier
+            .widthIn(max = CARD_MAX_WIDTH)
+            .fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.title_background_worker),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = stringResource(
+                        if (enabled) R.string.desc_background_worker_on
+                        else R.string.desc_background_worker_off
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Switch(
+                checked = enabled,
+                onCheckedChange = onToggle,
             )
         }
     }

@@ -607,4 +607,11 @@
     <string name="action_tap_to_disconnect">Ayırmaq üçün toxunun</string>
     <string name="label_no_config_selected">Heç bir konfiqurasiya seçilməyib</string>
     <string name="status_connecting">Qoşulur…</string>
+    <string name="title_background_worker">Arxa fon sinxronizasiyası</string>
+    <string name="desc_background_worker_on">Aktivdir (hər 15 dəqiqədən bir yenilənir)</string>
+    <string name="desc_background_worker_off">Deaktivdir</string>
+    <string name="status_loading_subscription">Konfiqlər abunəlikdən yüklənir…</string>
+    <string name="title_gemini_check">Gemini girişini yoxla</string>
+    <string name="acc_gemini_available">Gemini əlçatandır (HTTP 200)</string>
+    <string name="action_refresh_subscription">Abunəliyi yenilə</string>
 </resources>

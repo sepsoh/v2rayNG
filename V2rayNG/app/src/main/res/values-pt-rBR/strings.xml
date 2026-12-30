@@ -604,4 +604,11 @@
     <string name="action_tap_to_disconnect">Toque para desconectar</string>
     <string name="label_no_config_selected">Nenhuma configuração selecionada</string>
     <string name="status_connecting">Conectando…</string>
+    <string name="title_background_worker">Sincronização em segundo plano</string>
+    <string name="desc_background_worker_on">Ativada (atualiza a cada 15 min)</string>
+    <string name="desc_background_worker_off">Desativada</string>
+    <string name="status_loading_subscription">Buscando configurações da assinatura…</string>
+    <string name="title_gemini_check">Verificar acesso ao Gemini</string>
+    <string name="acc_gemini_available">Gemini acessível (HTTP 200)</string>
+    <string name="action_refresh_subscription">Atualizar assinatura</string>
 </resources>

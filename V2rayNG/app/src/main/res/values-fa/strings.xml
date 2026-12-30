@@ -605,4 +605,11 @@
     <string name="action_tap_to_disconnect">برای قطع اتصال ضربه بزنید</string>
     <string name="label_no_config_selected">هیچ کانفیگی انتخاب نشده است</string>
     <string name="status_connecting">در حال اتصال…</string>
+    <string name="title_background_worker">همگام‌سازی پس‌زمینه</string>
+    <string name="desc_background_worker_on">فعال (به‌روزرسانی هر ۱۵ دقیقه)</string>
+    <string name="desc_background_worker_off">غیرفعال</string>
+    <string name="status_loading_subscription">در حال دریافت کانفیگ‌ها از سابسکریپشن…</string>
+    <string name="title_gemini_check">بررسی دسترسی جمنای</string>
+    <string name="acc_gemini_available">جمنای در دسترس است (HTTP 200)</string>
+    <string name="action_refresh_subscription">به‌روزرسانی سابسکریپشن</string>
 </resources>

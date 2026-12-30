@@ -603,4 +603,11 @@
     <string name="action_tap_to_disconnect">Chạm để ngắt kết nối</string>
     <string name="label_no_config_selected">Chưa chọn cấu hình</string>
     <string name="status_connecting">Đang kết nối…</string>
+    <string name="title_background_worker">Đồng bộ nền</string>
+    <string name="desc_background_worker_on">Đang bật (cập nhật mỗi 15 phút)</string>
+    <string name="desc_background_worker_off">Đang tắt</string>
+    <string name="status_loading_subscription">Đang tải cấu hình từ đăng ký…</string>
+    <string name="title_gemini_check">Kiểm tra truy cập Gemini</string>
+    <string name="acc_gemini_available">Gemini khả dụng (HTTP 200)</string>
+    <string name="action_refresh_subscription">Làm mới đăng ký</string>
 </resources>

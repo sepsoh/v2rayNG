@@ -41,6 +41,12 @@ object SubscriptionUpdater {
         context: Context = AngApplication.application,
         forceReschedule: Boolean = false
     ) {
+        if (!SettingsManager.isBackgroundWorkerEnabled()) {
+            cancelAll(context)
+            LogUtil.i(AppConfig.TAG, "SubscriptionUpdater: background worker disabled, cancelled tasks")
+            return
+        }
+
         val existingWorkPolicy =
             if (forceReschedule) {
                 ExistingPeriodicWorkPolicy.REPLACE
@@ -61,6 +67,37 @@ object SubscriptionUpdater {
             AppConfig.TAG,
             "SubscriptionUpdater: sync complete forceReschedule=$forceReschedule"
         )
+    }
+
+    /**
+     * Enables or disables the optional background subscription worker.
+     * Persists the toggle and updates the managed node subscription's autoUpdate flag.
+     */
+    fun setBackgroundWorkerEnabled(
+        context: Context = AngApplication.application,
+        enabled: Boolean,
+    ) {
+        MmkvManager.encodeSettings(AppConfig.PREF_BACKGROUND_WORKER_ENABLED, enabled)
+        MmkvManager.decodeSubscription(AppConfig.DEFAULT_NODE_SUBSCRIPTION_ID)?.let { subItem ->
+            subItem.autoUpdate = enabled
+            if (subItem.updateInterval < AppConfig.SUBSCRIPTION_MIN_INTERVAL_MINUTES) {
+                subItem.updateInterval = AppConfig.SUBSCRIPTION_MIN_INTERVAL_MINUTES
+            }
+            MmkvManager.encodeSubscription(AppConfig.DEFAULT_NODE_SUBSCRIPTION_ID, subItem)
+        }
+        if (enabled) {
+            sync(context, forceReschedule = true)
+        } else {
+            cancelAll(context)
+        }
+    }
+
+    /**
+     * Cancel all scheduled subscription auto-update tasks.
+     */
+    fun cancelAll(context: Context = AngApplication.application) {
+        RemoteWorkManager.getInstance(context)
+            .cancelAllWorkByTag(AppConfig.SUBSCRIPTION_UPDATE_TASK_NAME)
     }
 
     /**
@@ -108,7 +145,7 @@ object SubscriptionUpdater {
     ) {
         val subItem = MmkvManager.decodeSubscription(subId) ?: return
         val rw = RemoteWorkManager.getInstance(context)
-        if (!subItem.autoUpdate) {
+        if (!SettingsManager.isBackgroundWorkerEnabled() || !subItem.autoUpdate) {
             cancelOne(context, subId)
             LogUtil.d(AppConfig.TAG, "SubscriptionUpdater: cancelled task for ${subItem.remarks}")
             return
@@ -174,6 +211,11 @@ object SubscriptionUpdater {
 
         @SuppressLint("MissingPermission")
         override suspend fun doWork(): Result {
+            if (!SettingsManager.isBackgroundWorkerEnabled()) {
+                LogUtil.i(AppConfig.TAG, "SubscriptionUpdater: background worker disabled, skipping run")
+                return Result.success()
+            }
+
             val subId = inputData.getString(KEY_SUB_ID)
             LogUtil.i(AppConfig.TAG, "SubscriptionUpdater update starting via Service: $subId")
 
@@ -221,6 +263,7 @@ object SubscriptionUpdater {
                         is RealPingEvent.Result -> {
                             MmkvManager.encodeServerTestDelayMillis(event.guid, event.delayMillis)
                         }
+                        is RealPingEvent.GeminiResult -> Unit
                         is RealPingEvent.Finish -> {
                             deferred.complete(Unit)
                         }

@@ -1,15 +1,18 @@
 package com.v2ray.ang.service
 
 import android.content.Context
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.core.CoreConfigManager
 import com.v2ray.ang.core.CoreNativeManager
 import com.v2ray.ang.dto.RealPingEvent
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.extension.isComplexType
 import com.v2ray.ang.extension.isNotNullEmpty
+import com.v2ray.ang.handler.GeminiChecker
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SpeedtestManager
+import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -20,6 +23,9 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import libv2ray.CoreCallbackHandler
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -46,11 +52,17 @@ class RealPingWorkerService(
     private val context: Context,
     private val guids: List<String>,
     private val onlyTcp: Boolean = false,
+    private val geminiTest: Boolean = false,
     private val onEvent: (RealPingEvent) -> Unit = {}
 ) {
     private val job = SupervisorJob()
     private val concurrency = SettingsManager.getRealPingConcurrency()
-    private val dispatcher = Executors.newFixedThreadPool(if (onlyTcp) concurrency * 2 else concurrency).asCoroutineDispatcher()
+    private val poolSize = when {
+        geminiTest -> minOf(concurrency, GEMINI_MAX_CONCURRENCY).coerceAtLeast(1)
+        onlyTcp -> concurrency * 2
+        else -> concurrency
+    }
+    private val dispatcher = Executors.newFixedThreadPool(poolSize).asCoroutineDispatcher()
     private val scope = CoroutineScope(job + dispatcher + CoroutineName("RealPingBatchWorker"))
 
     private val runningCount = AtomicInteger(0)
@@ -62,9 +74,16 @@ class RealPingWorkerService(
             scope.launch {
                 runningCount.incrementAndGet()
                 try {
-                    val result = if (onlyTcp) startTcping(guid) else startRealPing(guid)
-                    if (scope.isActive) {
-                        onEvent(RealPingEvent.Result(guid, result))
+                    if (geminiTest) {
+                        val available = startGeminiCheck(guid)
+                        if (scope.isActive) {
+                            onEvent(RealPingEvent.GeminiResult(guid, available))
+                        }
+                    } else {
+                        val result = if (onlyTcp) startTcping(guid) else startRealPing(guid)
+                        if (scope.isActive) {
+                            onEvent(RealPingEvent.Result(guid, result))
+                        }
                     }
                 } catch (_: Throwable) {
                     // ignore
@@ -151,5 +170,69 @@ class RealPingWorkerService(
         }
 
         return retFailure
+    }
+
+    private suspend fun startGeminiCheck(guid: String): Boolean {
+        val config = MmkvManager.decodeServerConfig(guid) ?: return false
+        if (!config.configType.isComplexType()
+            && config.configType != EConfigType.HYSTERIA2
+            && config.configType != EConfigType.WIREGUARD
+            && config.alpn?.startsWith("h3") != true
+            && config.server.isNotNullEmpty()
+            && config.serverPort?.toIntOrNull() != null
+        ) {
+            val url = config.server.orEmpty()
+            val port = config.serverPort.orEmpty().toInt()
+            if (SpeedtestManager.socketConnectTime(url, port, 1000) <= -1L) {
+                return false
+            }
+        }
+
+        val configResult = CoreConfigManager.getV2rayConfig4Speedtest(context, guid)
+        if (!configResult.status) {
+            return false
+        }
+
+        val localPort = try {
+            ServerSocket(0, 1, InetAddress.getByName(AppConfig.LOOPBACK)).use { it.localPort }
+        } catch (e: Exception) {
+            LogUtil.e(AppConfig.TAG, "GeminiCheck: failed to allocate local port for $guid", e)
+            return false
+        }
+
+        val configWithInbound = GeminiChecker.injectLocalHttpInbound(
+            configJson = configResult.content,
+            listen = AppConfig.LOOPBACK,
+            port = localPort,
+        ) ?: return false
+
+        return RealPingExecutionLimiter.run(config.configType) {
+            val controller = CoreNativeManager.newCoreController(NoopCoreCallback)
+            try {
+                controller.startLoop(configWithInbound, 0)
+                if (!GeminiChecker.waitForLocalPort(localPort)) {
+                    LogUtil.w(AppConfig.TAG, "GeminiCheck: local proxy port not ready for $guid")
+                    return@run false
+                }
+                GeminiChecker.probeGeminiViaProxy(guid = guid, httpPort = localPort)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "GeminiCheck: failed for $guid", e)
+                false
+            } finally {
+                runCatching { controller.stopLoop() }
+            }
+        }
+    }
+
+    private object NoopCoreCallback : CoreCallbackHandler {
+        override fun startup(): Long = 0L
+        override fun shutdown(): Long = 0L
+        override fun onEmitStatus(l: Long, s: String?): Long = 0L
+    }
+
+    private companion object {
+        const val GEMINI_MAX_CONCURRENCY = 4
     }
 }

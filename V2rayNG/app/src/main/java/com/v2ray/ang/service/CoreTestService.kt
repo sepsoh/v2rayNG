@@ -9,6 +9,7 @@ import androidx.core.app.NotificationCompat
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.core.CoreNativeManager
+import com.v2ray.ang.dto.GeminiTestResult
 import com.v2ray.ang.dto.RealPingEvent
 import com.v2ray.ang.dto.RealPingResult
 import com.v2ray.ang.dto.TestServiceMessage
@@ -112,6 +113,15 @@ class CoreTestService : Service() {
     private fun handleMeasureStart(message: TestServiceMessage, startId: Int, requestId: String) {
         LogUtil.i(AppConfig.TAG, "CoreTestService starting worker   subscription ${message.subscriptionId}")
 
+        if (message.geminiTest) {
+            NotificationHelper.updateNotification(
+                channelType = NotificationChannelType.CORE_TEST,
+                context = this,
+                title = getString(R.string.app_name),
+                content = getString(R.string.title_gemini_check)
+            )
+        }
+
         val guidsList = when {
             message.serverGuids.isNotEmpty() -> message.serverGuids
             message.subscriptionId.isNotEmpty() -> MmkvManager.decodeServerList(message.subscriptionId)
@@ -124,6 +134,7 @@ class CoreTestService : Service() {
                 context = this,
                 guids = guidsList,
                 onlyTcp = message.onlyTcp,
+                geminiTest = message.geminiTest,
                 onEvent = { event ->
                     if (activeWorkers.containsKey(worker)) {
                         handleWorkerEvent(event, message, requestId) { activeWorkers.remove(worker) }
@@ -161,8 +172,18 @@ class CoreTestService : Service() {
                 )
             }
 
+            is RealPingEvent.GeminiResult -> {
+                MmkvManager.encodeServerGeminiAvailable(event.guid, event.available)
+                MessageHelper.sendMsg2UI(
+                    this,
+                    AppConfig.MSG_MEASURE_GEMINI_SUCCESS,
+                    GeminiTestResult(event.guid, event.available),
+                    requestId,
+                )
+            }
+
             is RealPingEvent.Finish -> {
-                if (message.subscriptionId.isNotEmpty()) {
+                if (!message.geminiTest && message.subscriptionId.isNotEmpty()) {
                     if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)) {
                         AngConfigManager.removeInvalidServer(message.subscriptionId)
                     }

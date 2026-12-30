@@ -609,4 +609,11 @@
     <string name="action_tap_to_disconnect">Нажмите для отключения</string>
     <string name="label_no_config_selected">Конфигурация не выбрана</string>
     <string name="status_connecting">Подключение…</string>
+    <string name="title_background_worker">Фоновая синхронизация</string>
+    <string name="desc_background_worker_on">Включена (обновление каждые 15 мин)</string>
+    <string name="desc_background_worker_off">Выключена</string>
+    <string name="status_loading_subscription">Загрузка конфигураций из подписки…</string>
+    <string name="title_gemini_check">Проверить доступ к Gemini</string>
+    <string name="acc_gemini_available">Gemini доступен (HTTP 200)</string>
+    <string name="action_refresh_subscription">Обновить подписку</string>
 </resources>

@@ -515,4 +515,11 @@
     <string name="action_tap_to_disconnect">د پرې کولو لپاره ټک وکړئ</string>
     <string name="label_no_config_selected">هیڅ ترتیب نه دی غوره شوی</string>
     <string name="status_connecting">د نښلولو په حال کې…</string>
+    <string name="title_background_worker">شالید همغږي</string>
+    <string name="desc_background_worker_on">فعال (هره ۱۵ دقیقې تازه کېږي)</string>
+    <string name="desc_background_worker_off">غیر فعال</string>
+    <string name="status_loading_subscription">له ګډون څخه تنظیمات ترلاسه کېږي…</string>
+    <string name="title_gemini_check">د Gemini لاسرسی وګورئ</string>
+    <string name="acc_gemini_available">Gemini د لاسرسي وړ دی (HTTP 200)</string>
+    <string name="action_refresh_subscription">ګډون تازه کړئ</string>
 </resources>

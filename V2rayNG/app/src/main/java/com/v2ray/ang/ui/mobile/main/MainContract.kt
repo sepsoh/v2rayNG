@@ -2,6 +2,7 @@ package com.v2ray.ang.ui.mobile.main
 
 import android.graphics.Bitmap
 import com.v2ray.ang.dto.ConnectionTestResult
+import com.v2ray.ang.dto.GeminiTestResult
 import com.v2ray.ang.dto.GroupMapItem
 import com.v2ray.ang.dto.LocateTarget
 import com.v2ray.ang.dto.RealPingResult
@@ -34,6 +35,9 @@ data class MainUiState(
     val doubleColumnDisplay: Boolean = false,
     val shareQRCodeBitmap: Bitmap? = null,
     val isConnecting: Boolean = false,
+    val backgroundWorkerEnabled: Boolean = false,
+    val isUpdatingSubscription: Boolean = false,
+    val isTestingGemini: Boolean = false,
 )
 
 /**
@@ -46,11 +50,13 @@ sealed interface MainAction {
     data object TestCurrentServer : MainAction
     data object TestAllServers : MainAction
     data object TestRealAllServers : MainAction
+    data object TestGeminiServers : MainAction
     data object RemoveAllServers : MainAction
     data object RemoveDuplicateServers : MainAction
     data object RemoveInvalidServers : MainAction
     data object SortByTestResults : MainAction
     data object UpdateSubscriptions : MainAction
+    data class SetBackgroundWorkerEnabled(val enabled: Boolean) : MainAction
     data object ExportAll : MainAction
 
     data object ImportQRcode : MainAction
@@ -89,6 +95,7 @@ sealed class MainServiceEvent {
     data class MeasureDelayResult(val result: ConnectionTestResult, val requestId: String) : MainServiceEvent()
     data class MeasureDelayCancelled(val requestId: String) : MainServiceEvent()
     data class MeasureConfigSuccess(val result: RealPingResult, val requestId: String) : MainServiceEvent()
+    data class MeasureGeminiSuccess(val result: GeminiTestResult, val requestId: String) : MainServiceEvent()
     data class MeasureConfigNotify(val progress: String, val requestId: String) : MainServiceEvent()
     data class MeasureConfigFinish(val requestId: String) : MainServiceEvent()
     data class MeasureConfigCancelled(val requestId: String) : MainServiceEvent()
@@ -97,7 +104,7 @@ sealed class MainServiceEvent {
 
 /** Main-thread request ownership; a late reply must not complete a newer test. */
 internal class MainTestRequests {
-    data class Bulk(val id: String, val groupId: String)
+    data class Bulk(val id: String, val groupId: String, val isGemini: Boolean = false)
 
     private var current: String? = null
     var bulk: Bulk? = null
@@ -116,7 +123,8 @@ internal class MainTestRequests {
         current = null
     }
 
-    fun beginBulk(groupId: String): Bulk = Bulk(UUID.randomUUID().toString(), groupId).also { bulk = it }
+    fun beginBulk(groupId: String, isGemini: Boolean = false): Bulk =
+        Bulk(UUID.randomUUID().toString(), groupId, isGemini).also { bulk = it }
 
     fun completeBulk(id: String): Bulk? {
         val request = bulk?.takeIf { it.id == id } ?: return null

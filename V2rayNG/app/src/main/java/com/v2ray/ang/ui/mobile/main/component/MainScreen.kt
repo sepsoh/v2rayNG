@@ -48,8 +48,12 @@ fun MainScreen(
             MainTopBar(
                 isLoading = isLoading,
                 showServerList = showServerList,
+                isUpdatingSubscription = uiState.isUpdatingSubscription,
+                isTestingGemini = uiState.isTestingGemini,
                 onOpenServerList = { showServerList = true },
                 onCloseServerList = { showServerList = false },
+                onTestGemini = { onAction(MainAction.TestGeminiServers) },
+                onRefreshSubscription = { onAction(MainAction.UpdateSubscriptions) },
                 onOpenSettings = { onNavigate(MainDestination.Settings) },
             )
         },
@@ -67,6 +71,8 @@ fun MainScreen(
                     selectedGuid = selectedGuid,
                     locateTarget = uiState.locateTarget,
                     doubleColumnDisplay = doubleColumnDisplay,
+                    isUpdatingSubscription = uiState.isUpdatingSubscription,
+                    onRefreshSubscription = { onAction(MainAction.UpdateSubscriptions) },
                     onSelectServer = { guid ->
                         onAction(MainAction.SelectServer(guid))
                         showServerList = false
@@ -82,6 +88,11 @@ fun MainScreen(
                     isTesting = uiState.isTesting,
                     isDarkTheme = isDarkTheme,
                     selectedServer = selectedServer,
+                    isUpdatingSubscription = uiState.isUpdatingSubscription,
+                    backgroundWorkerEnabled = uiState.backgroundWorkerEnabled,
+                    onToggleBackgroundWorker = { enabled ->
+                        onAction(MainAction.SetBackgroundWorkerEnabled(enabled))
+                    },
                     onToggleService = { onAction(MainAction.ToggleService) },
                     onTestCurrentServer = { onAction(MainAction.TestCurrentServer) },
                     onOpenServers = { showServerList = true },

@@ -606,4 +606,11 @@
     <string name="action_tap_to_disconnect">Tap to disconnect</string>
     <string name="label_no_config_selected">No config selected</string>
     <string name="status_connecting">Connecting…</string>
+    <string name="title_background_worker">Background sync</string>
+    <string name="desc_background_worker_on">Enabled (updates every 15 min)</string>
+    <string name="desc_background_worker_off">Disabled</string>
+    <string name="status_loading_subscription">Fetching configs from subscription…</string>
+    <string name="title_gemini_check">Check Gemini access</string>
+    <string name="acc_gemini_available">Gemini reachable (HTTP 200)</string>
+    <string name="action_refresh_subscription">Refresh subscription</string>
 </resources>

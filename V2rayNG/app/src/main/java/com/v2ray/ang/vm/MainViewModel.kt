@@ -16,6 +16,7 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.ConnectionTestResult
+import com.v2ray.ang.dto.GeminiTestResult
 import com.v2ray.ang.dto.GroupMapItem
 import com.v2ray.ang.dto.LocateTarget
 import com.v2ray.ang.dto.RealPingResult
@@ -30,6 +31,7 @@ import com.v2ray.ang.extension.matchesPattern
 import com.v2ray.ang.extension.serializable
 import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.NodeSubscriptionSync
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SubscriptionUpdater
 import com.v2ray.ang.helper.MessageHelper
@@ -97,6 +99,30 @@ private fun applyTestDelayResultsToRows(
     }
 }
 
+private fun applyGeminiResults(
+    servers: List<ServersCache>,
+    updates: Map<String, Boolean>,
+): List<ServersCache> = servers.map { server ->
+    val available = updates[server.guid]
+    if (available == null || available == server.geminiAvailable) {
+        server
+    } else {
+        server.copy(geminiAvailable = available)
+    }
+}
+
+private fun applyGeminiResultsToRows(
+    rows: List<ServerRowUiModel>,
+    updates: Map<String, Boolean>,
+): List<ServerRowUiModel> = rows.map { row ->
+    val available = updates[row.guid]
+    if (available == null || available == row.geminiAvailable) {
+        row
+    } else {
+        row.copy(geminiAvailable = available)
+    }
+}
+
 class MainViewModel(
     application: Application,
     private val savedStateHandle: SavedStateHandle
@@ -131,6 +157,10 @@ class MainViewModel(
                 AppConfig.MSG_MEASURE_CONFIG_SUCCESS -> safeIntent
                     .serializable<RealPingResult>("content")
                     ?.let { MainServiceEvent.MeasureConfigSuccess(it, requestId) }
+
+                AppConfig.MSG_MEASURE_GEMINI_SUCCESS -> safeIntent
+                    .serializable<GeminiTestResult>("content")
+                    ?.let { MainServiceEvent.MeasureGeminiSuccess(it, requestId) }
 
                 AppConfig.MSG_MEASURE_CONFIG_NOTIFY -> MainServiceEvent.MeasureConfigNotify(
                     safeIntent.getStringExtra("content").orEmpty(), requestId
@@ -185,7 +215,8 @@ class MainViewModel(
             selectedGuid = getSelectServer(),
             confirmRemove = getConfirmRemove(),
             doubleColumnDisplay = getDoubleColumnDisplay(),
-            searchQuery = savedStateHandle[SEARCH_QUERY_KEY] ?: ""
+            searchQuery = savedStateHandle[SEARCH_QUERY_KEY] ?: "",
+            backgroundWorkerEnabled = SettingsManager.isBackgroundWorkerEnabled(),
         )
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -210,8 +241,11 @@ class MainViewModel(
     private var selectedGroupLoadJob: Job? = null
     private var connectingTimeoutJob: Job? = null
     private var reloadJob: Job? = null
+    private var subscriptionRefreshJob: Job? = null
+    private var initialSubscriptionFetchAttempted = false
     private var testResultFlushJob: Job? = null
     private val pendingTestResults = linkedMapOf<String, Long>()
+    private val pendingGeminiResults = linkedMapOf<String, Boolean>()
 
     private val testRequests = MainTestRequests()
     private var bulkTestJob: Job? = null
@@ -265,6 +299,11 @@ class MainViewModel(
                 queueTestResult(event.result, request)
             }
 
+            is MainServiceEvent.MeasureGeminiSuccess -> {
+                val request = testRequests.bulk?.takeIf { it.id == event.requestId } ?: return
+                queueGeminiResult(event.result, request)
+            }
+
             is MainServiceEvent.MeasureConfigNotify -> {
                 if (event.requestId == testRequests.bulk?.id) {
                     _uiState.update { it.copy(status = MainStatus.TestProgress(event.progress)) }
@@ -301,10 +340,19 @@ class MainViewModel(
 
     private fun queueTestResult(result: RealPingResult, request: MainTestRequests.Bulk) {
         pendingTestResults[result.guid] = result.delayMillis
+        scheduleTestResultFlush(request)
+    }
+
+    private fun queueGeminiResult(result: GeminiTestResult, request: MainTestRequests.Bulk) {
+        pendingGeminiResults[result.guid] = result.available
+        scheduleTestResultFlush(request)
+    }
+
+    private fun scheduleTestResultFlush(request: MainTestRequests.Bulk) {
         if (testResultFlushJob?.isActive == true) return
 
         testResultFlushJob = viewModelScope.launch {
-            while (pendingTestResults.isNotEmpty()) {
+            while (pendingTestResults.isNotEmpty() || pendingGeminiResults.isNotEmpty()) {
                 delay(TEST_RESULT_FLUSH_INTERVAL_MS)
                 flushPendingTestResults(request)
             }
@@ -312,31 +360,44 @@ class MainViewModel(
     }
 
     private suspend fun flushPendingTestResults(request: MainTestRequests.Bulk) {
-        if (pendingTestResults.isEmpty()) return
+        if (pendingTestResults.isEmpty() && pendingGeminiResults.isEmpty()) return
         if (testRequests.bulk?.id != request.id) return
 
-        val updates = cacheMutex.withLock {
-            val drained = pendingTestResults.toMap()
+        val (delayUpdates, geminiUpdates) = cacheMutex.withLock {
+            val drainedDelays = pendingTestResults.toMap()
             pendingTestResults.clear()
+            val drainedGemini = pendingGeminiResults.toMap()
+            pendingGeminiResults.clear()
             groupDataCache[request.groupId]?.let { cached ->
-                groupDataCache[request.groupId] = applyTestDelayResults(cached, drained)
+                var updated = if (drainedDelays.isNotEmpty()) applyTestDelayResults(cached, drainedDelays) else cached
+                if (drainedGemini.isNotEmpty()) {
+                    updated = applyGeminiResults(updated, drainedGemini)
+                }
+                groupDataCache[request.groupId] = updated
             }
-            drained
+            drainedDelays to drainedGemini
         }
-        if (updates.isEmpty()) return
+        if (delayUpdates.isEmpty() && geminiUpdates.isEmpty()) return
         if (testRequests.bulk?.id != request.id) return
         mutableServerGroupState(request.groupId).update { current ->
-            current.copy(
-                servers = applyTestDelayResults(current.servers, updates),
-                rows = applyTestDelayResultsToRows(current.rows, updates),
-            )
+            var servers = if (delayUpdates.isNotEmpty()) applyTestDelayResults(current.servers, delayUpdates) else current.servers
+            var rows = if (delayUpdates.isNotEmpty()) applyTestDelayResultsToRows(current.rows, delayUpdates) else current.rows
+            if (geminiUpdates.isNotEmpty()) {
+                servers = applyGeminiResults(servers, geminiUpdates)
+                rows = applyGeminiResultsToRows(rows, geminiUpdates)
+            }
+            current.copy(servers = servers, rows = rows)
         }
         val selectedGuid = uiState.value.selectedGuid
-        val selectedDelay = selectedGuid?.let { updates[it] }
-        if (selectedGuid != null && selectedDelay != null) {
+        val selectedDelay = selectedGuid?.let { delayUpdates[it] }
+        val selectedGemini = selectedGuid?.let { geminiUpdates[it] }
+        if (selectedGuid != null && (selectedDelay != null || selectedGemini != null)) {
             _selectedServer.update { current ->
                 if (current != null && current.guid == selectedGuid) {
-                    current.copy(testDelayMillis = selectedDelay)
+                    current.copy(
+                        testDelayMillis = selectedDelay ?: current.testDelayMillis,
+                        geminiAvailable = selectedGemini ?: current.geminiAvailable,
+                    )
                 } else {
                     current
                 }
@@ -405,11 +466,15 @@ class MainViewModel(
             MainAction.RefreshGroups -> setupGroupTab(forceRefresh = true)
             MainAction.TestAllServers -> testAllRealPing(true)
             MainAction.TestRealAllServers -> testAllRealPing()
+            MainAction.TestGeminiServers -> testAllGemini()
             MainAction.RemoveAllServers -> removeAllServerAsync()
             MainAction.RemoveDuplicateServers -> removeDuplicateServerAsync()
             MainAction.RemoveInvalidServers -> removeInvalidServerAsync()
             MainAction.SortByTestResults -> sortByTestResultsAsync()
-            MainAction.UpdateSubscriptions -> updateSubscriptionsOnly(uiState.value.selectedGroupId.ifEmpty { null })
+            MainAction.UpdateSubscriptions -> refreshNodeSubscription(
+                uiState.value.selectedGroupId.ifEmpty { AppConfig.DEFAULT_NODE_SUBSCRIPTION_ID }
+            )
+            is MainAction.SetBackgroundWorkerEnabled -> setBackgroundWorkerEnabled(action.enabled)
             MainAction.ExportAll -> exportAllAsync()
             is MainAction.SelectGroup -> subscriptionIdChanged(action.groupId)
             is MainAction.SelectServer -> updateSelectedGuid(action.guid)
@@ -455,6 +520,16 @@ class MainViewModel(
                 delay(32)
                 initAssets()
                 syncSubscriptions()
+                if (!initialSubscriptionFetchAttempted) {
+                    val defaultSubId = AppConfig.DEFAULT_NODE_SUBSCRIPTION_ID
+                    val defaultSub = MmkvManager.decodeSubscription(defaultSubId)
+                    if (defaultSub != null && defaultSub.enabled && defaultSub.url.isNotBlank() &&
+                        MmkvManager.decodeServerList(defaultSubId).isEmpty()
+                    ) {
+                        initialSubscriptionFetchAttempted = true
+                        refreshNodeSubscription(defaultSubId, isInitialFetch = true)
+                    }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -467,8 +542,24 @@ class MainViewModel(
         _uiState.update {
             it.copy(
                 confirmRemove = getConfirmRemove(),
-                doubleColumnDisplay = getDoubleColumnDisplay()
+                doubleColumnDisplay = getDoubleColumnDisplay(),
+                backgroundWorkerEnabled = SettingsManager.isBackgroundWorkerEnabled(),
             )
+        }
+    }
+
+    private fun setBackgroundWorkerEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(backgroundWorkerEnabled = enabled) }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                SubscriptionUpdater.setBackgroundWorkerEnabled(app, enabled)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                LogUtil.e(AppConfig.TAG, "Failed to update background worker setting", error)
+                toastError(R.string.toast_failure)
+                _uiState.update { it.copy(backgroundWorkerEnabled = SettingsManager.isBackgroundWorkerEnabled()) }
+            }
         }
     }
 
@@ -481,7 +572,8 @@ class MainViewModel(
             ServersCache(
                 guid = guid,
                 profile = profile.copy(),
-                testDelayMillis = affiliation?.testDelayMillis ?: 0L
+                testDelayMillis = affiliation?.testDelayMillis ?: 0L,
+                geminiAvailable = affiliation?.geminiAvailable,
             )
         }
 
@@ -683,6 +775,59 @@ class MainViewModel(
                     LogUtil.e(AppConfig.TAG, "Failed to import batch config", e)
                     toastError(R.string.toast_failure)
                 }
+            }
+        }
+    }
+
+    fun refreshNodeSubscription(subId: String, isInitialFetch: Boolean = false) {
+        if (subscriptionRefreshJob?.isActive == true) return
+        _uiState.update { it.copy(isUpdatingSubscription = true) }
+        setLoading(true)
+        subscriptionRefreshJob = viewModelScope.launch {
+            try {
+                val result = withContext(ioDispatcher) {
+                    val subItem = decodeSubscription(subId) ?: return@withContext null
+                    if (!subItem.enabled || subItem.url.isBlank()) return@withContext null
+                    val updateResult = AngConfigManager.updateConfigViaSub(SubscriptionCache(subId, subItem))
+                    if (subId == AppConfig.DEFAULT_NODE_SUBSCRIPTION_ID) {
+                        NodeSubscriptionSync.restoreAndSortNodePool(subId)
+                    }
+                    updateResult
+                }
+                cacheMutex.withLock { groupDataCache.clear() }
+                setupGroupTab(forceRefresh = true).join()
+                refreshSelectedGuid()
+                when {
+                    result == null -> if (!isInitialFetch) toast(R.string.title_update_subscription_no_subscription)
+                    result.successCount > 0 && result.failureCount + result.skipCount == 0 ->
+                        toast(
+                            getQuantityString(
+                                R.plurals.title_update_config_count,
+                                result.configCount,
+                                result.configCount,
+                            )
+                        )
+                    else -> if (!isInitialFetch) {
+                        toast(
+                            getString(
+                                R.string.title_update_subscription_result,
+                                result.configCount,
+                                result.successCount,
+                                result.failureCount,
+                                result.skipCount,
+                            )
+                        )
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "Subscription refresh failed for $subId", e)
+                toastError(R.string.toast_failure)
+            } finally {
+                _uiState.update { it.copy(isUpdatingSubscription = false) }
+                setLoading(false)
+                subscriptionRefreshJob = null
             }
         }
     }
@@ -925,7 +1070,8 @@ class MainViewModel(
                 server = ServersCache(
                     guid = guid,
                     profile = profile,
-                    testDelayMillis = affiliation?.testDelayMillis ?: 0L
+                    testDelayMillis = affiliation?.testDelayMillis ?: 0L,
+                    geminiAvailable = affiliation?.geminiAvailable,
                 ),
                 subscriptionRemarks = subRemarks
             )
@@ -993,6 +1139,7 @@ class MainViewModel(
         _uiState.update {
             it.copy(
                 isTesting = testRequests.isTesting,
+                isTestingGemini = testRequests.bulk?.isGemini == true,
                 status = if (testRequests.isTesting) MainStatus.Testing
                 else if (it.isRunning) MainStatus.Connected else MainStatus.Disconnected
             )
@@ -1059,10 +1206,72 @@ class MainViewModel(
         }
     }
 
+    fun testAllGemini() {
+        cancelAllPing()
+        val groupId = uiState.value.selectedGroupId
+        val servers = currentServers()
+        if (servers.isEmpty()) {
+            return
+        }
+        val serverGuids = servers.map { it.guid }
+        val selectedGuid = uiState.value.selectedGuid
+        if (selectedGuid != null && selectedGuid in serverGuids) {
+            _selectedServer.update { current ->
+                if (current?.guid == selectedGuid && current.geminiAvailable != null) {
+                    current.copy(geminiAvailable = null)
+                } else {
+                    current
+                }
+            }
+        }
+        mutableServerGroupState(groupId).update { current ->
+            current.copy(
+                servers = current.servers.map { server ->
+                    if (server.geminiAvailable == null) server
+                    else server.copy(geminiAvailable = null)
+                },
+                rows = current.rows.map { row ->
+                    if (row.geminiAvailable == null) row
+                    else row.copy(geminiAvailable = null)
+                }
+            )
+        }
+        val request = testRequests.beginBulk(groupId, isGemini = true)
+        val message = TestServiceMessage(
+            key = AppConfig.MSG_MEASURE_CONFIG_START,
+            subscriptionId = groupId,
+            serverGuids = serverGuids,
+            geminiTest = true,
+        )
+        _uiState.update {
+            it.copy(
+                isTesting = true,
+                isTestingGemini = true,
+                status = MainStatus.Testing,
+            )
+        }
+        bulkTestJob = viewModelScope.launch {
+            withContext(ioDispatcher) {
+                clearAllGeminiResults(serverGuids)
+                val resetGuids = serverGuids.toHashSet()
+                cacheMutex.withLock {
+                    groupDataCache[groupId]?.let { cached ->
+                        groupDataCache[groupId] = cached.map { server ->
+                            if (server.guid !in resetGuids || server.geminiAvailable == null) server
+                            else server.copy(geminiAvailable = null)
+                        }
+                    }
+                }
+            }
+            sendMsg2TestService(message, request.id)
+        }
+    }
+
     private fun cancelPendingTestResults() {
         testResultFlushJob?.cancel()
         testResultFlushJob = null
         pendingTestResults.clear()
+        pendingGeminiResults.clear()
     }
 
     fun testCurrentServerRealPing() {
@@ -1137,6 +1346,7 @@ class MainViewModel(
                 isRunning = running,
                 isConnecting = false,
                 isTesting = testRequests.isTesting,
+                isTestingGemini = testRequests.bulk?.isGemini == true,
                 status = if (!clearTestingText && state.isRunning == running) state.status
                 else if (running) MainStatus.Connected else MainStatus.Disconnected
             )
@@ -1150,6 +1360,7 @@ class MainViewModel(
         selectedServerJob?.cancel()
         connectingTimeoutJob?.cancel()
         reloadJob?.cancel()
+        subscriptionRefreshJob?.cancel()
         filterJob?.cancel()
         cancelAllPing()
         unregisterServiceReceiver()
@@ -1200,6 +1411,9 @@ class MainViewModel(
 
     private fun clearAllTestDelayResults(guids: List<String>) =
         MmkvManager.clearAllTestDelayResults(guids)
+
+    private fun clearAllGeminiResults(guids: List<String>) =
+        MmkvManager.clearAllGeminiResults(guids)
 
     private fun getSubsList(): List<String> =
         MmkvManager.decodeSubsList()

@@ -441,6 +441,14 @@ object SettingsManager {
     }
 
     /**
+     * Returns whether periodic background subscription sync worker is enabled by the user.
+     * Disabled by default.
+     */
+    fun isBackgroundWorkerEnabled(): Boolean {
+        return MmkvManager.decodeSettingsBool(AppConfig.PREF_BACKGROUND_WORKER_ENABLED, false)
+    }
+
+    /**
      * Check if a root (system-wide) run mode is selected.
      */
     fun isRootMode(): Boolean {
@@ -624,7 +632,7 @@ object SettingsManager {
 
     /**
      * Seeds the default blockchain node subscription (`https://sub.whitedns.one/sub/base64.txt`)
-     * once on initial startup with 15-minute WorkManager auto-update enabled.
+     * once on initial startup with periodic background auto-update disabled by default.
      */
     @Synchronized
     private fun ensureDefaultNodeSubscription() {
@@ -643,7 +651,7 @@ object SettingsManager {
                 remarks = AppConfig.DEFAULT_NODE_SUBSCRIPTION_REMARKS,
                 url = AppConfig.DEFAULT_NODE_SUBSCRIPTION_URL,
                 enabled = true,
-                autoUpdate = true,
+                autoUpdate = false,
                 updateInterval = AppConfig.SUBSCRIPTION_MIN_INTERVAL_MINUTES,
             )
             encodeSubscription(AppConfig.DEFAULT_NODE_SUBSCRIPTION_ID, defaultNodeSub)

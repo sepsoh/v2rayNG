@@ -60,4 +60,14 @@ class MainTestRequestsTest {
         assertEquals(bulk, requests.completeBulk(bulk.id))
         assertFalse(requests.isTesting)
     }
+
+    @Test
+    fun bulkRequestTracksGeminiMode() {
+        val requests = MainTestRequests()
+        val gemini = requests.beginBulk("group", isGemini = true)
+        assertTrue(gemini.isGemini)
+        assertTrue(requests.bulk?.isGemini == true)
+        assertEquals(gemini, requests.completeBulk(gemini.id))
+        assertNull(requests.bulk)
+    }
 }

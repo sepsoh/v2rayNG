@@ -605,4 +605,11 @@
     <string name="action_tap_to_disconnect">বিচ্ছিন্ন করতে ট্যাপ করুন</string>
     <string name="label_no_config_selected">কোনো কনফিগ নির্বাচন করা হয়নি</string>
     <string name="status_connecting">সংযোগ হচ্ছে…</string>
+    <string name="title_background_worker">ব্যাকগ্রাউন্ড সিঙ্ক</string>
+    <string name="desc_background_worker_on">সক্রিয় (প্রতি ১৫ মিনিটে আপডেট হয়)</string>
+    <string name="desc_background_worker_off">নিষ্ক্রিয়</string>
+    <string name="status_loading_subscription">সাবস্ক্রিপশন থেকে কনফিগ আনা হচ্ছে…</string>
+    <string name="title_gemini_check">Gemini অ্যাক্সেস যাচাই করুন</string>
+    <string name="acc_gemini_available">Gemini অ্যাক্সেসযোগ্য (HTTP 200)</string>
+    <string name="action_refresh_subscription">সাবস্ক্রিপশন রিফ্রেশ করুন</string>
 </resources>
