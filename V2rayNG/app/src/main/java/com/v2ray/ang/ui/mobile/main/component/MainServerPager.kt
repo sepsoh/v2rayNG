@@ -71,8 +71,8 @@ internal data class ServerRowUiModel(
     val statistics: String,
     val typeDescription: String,
     val testDelayMillis: Long,
-    val geminiAvailable: Boolean? = null,
     val subscriptionBadge: String,
+    val geminiAvailable: Boolean? = null,
 )
 
 internal data class ServerGroupUiState(
